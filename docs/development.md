@@ -44,6 +44,9 @@ to the button (the same approach as WhiteSur). It is a perfect circle when the t
 when it doesn't (a few percent per pixel of error), which is why the installer takes `--dock-button N`. Size, gap and opacity are
 constants at the top of `tools/gen_tasks.py`.
 
+A dock on the left or right edge gets the same dot, rotated: `west-*` (dot on the left) and `east-*` (dot on the right) use
+left / center / right pieces, stretched to the button's height (`--dock-button-v N`, default same as `--dock-button`).
+
 The hover label is `widgets/tooltip.svg`. Its `opaque/` and `translucent/` copies (made by `tools/gen_panel_variants.py`) give it the
 same frosted-glass look as the panel when KWin Blur is on.
 

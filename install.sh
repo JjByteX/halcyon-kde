@@ -6,6 +6,7 @@
 #   ./install.sh --no-qtquick skip the Qt Quick switch (System Settings, Discover keep the Breeze toggle)
 #   ./install.sh --no-icons   leave your icon theme alone (otherwise Night/Day use Papirus-Dark/Papirus-Light when installed)
 #   ./install.sh --dock-button N   centre the running-app dot for a dock whose icon buttons are N px wide (default 68; see README)
+#   ./install.sh --dock-button-v N   same for a vertical (left/right) dock: the icon button height (default: same as --dock-button)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 dest="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -25,16 +26,20 @@ cp    "$here"/color-schemes/Halcyon*.colors      "$dest/color-schemes/"
 
 # the running-app dot in tasks.svg only lines up at one button width, so rebuild it for the width the user gave
 dock_button=""
+dock_button_v=""
 args=("$@")
 for i in "${!args[@]}"; do
     case "${args[$i]}" in
         --dock-button=*) dock_button="${args[$i]#--dock-button=}" ;;
         --dock-button)   dock_button="${args[$((i+1))]:-}" ;;
+        --dock-button-v=*) dock_button_v="${args[$i]#--dock-button-v=}" ;;
+        --dock-button-v)   dock_button_v="${args[$((i+1))]:-}" ;;
     esac
 done
-if [[ -n "$dock_button" ]]; then
+if [[ -n "$dock_button" || -n "$dock_button_v" ]]; then
+    dock_button="${dock_button:-68}"
     if [[ "$dock_button" =~ ^[0-9]+$ ]] && command -v python3 >/dev/null 2>&1 \
-       && python3 "$here/tools/gen_tasks.py" --button "$dock_button" --root "$dest/plasma/desktoptheme" >/dev/null; then
+       && python3 "$here/tools/gen_tasks.py" --button "$dock_button" ${dock_button_v:+--button-v "$dock_button_v"} --root "$dest/plasma/desktoptheme" >/dev/null; then
         echo "Dock dot centred for ${dock_button}px buttons"
     else
         echo "Could not rebuild the dock dot for '$dock_button' (needs a number and python3); using the default width."

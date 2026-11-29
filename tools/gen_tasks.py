@@ -17,7 +17,10 @@ width. The dot sits in the middle of that tile, so at the tile's width (--button
 is only scaled by the ratio (68 -> 72px buttons make a 4px dot 4.2px wide). Pass --button with your dock's button width.
 Icons-only task manager, horizontal panel:  button width = panel thickness + 6 * (Icon spacing setting, 1 by default)
 (6 is the left+right frame margin, MARGIN * 2).
-The dot is only painted under the 'south-' prefix, i.e. for a panel on the bottom edge; other edges stay dot-less.
+The dot is painted under the 'south-' prefix (panel on the bottom edge), and rotated 90 degrees under 'west-' (panel on the left
+edge, dot on the left) and 'east-' (panel on the right edge, dot on the right). A vertical dock uses left / center / right pieces
+instead (no top/bottom), so the left/right tile is stretched to the button's height; pass --button-v with your vertical dock's
+button height (defaults to --button). Only a panel on the top edge stays dot-less.
 
 Task manager asks for the prefixes  <edge>-<state>  then  <state>,  e.g. south-hover then hover, so the plain
 <state> names below cover every panel edge and the south- ones add the dot for a bottom panel.
@@ -56,11 +59,19 @@ def round_strip(top, w, y, h):
     if top: return f'M0 {f(y+h)} L0 {f(y+r)} A{r} {r} 0 0 1 {f(r)} {f(y)} L{f(w-r)} {f(y)} A{r} {r} 0 0 1 {f(w)} {f(y+r)} L{f(w)} {f(y+h)} Z'
     return      f'M0 {f(y)} L0 {f(y+h-r)} A{r} {r} 0 0 0 {f(r)} {f(y+h)} L{f(w-r)} {f(y+h)} A{r} {r} 0 0 0 {f(w)} {f(y+h-r)} L{f(w)} {f(y)} Z'
 
-def build(style_block, button):
+def round_strip_v(left, x, y, w, h):
+    r = R
+    if left: return f'M{f(x+w)} {f(y)} L{f(x+r)} {f(y)} A{r} {r} 0 0 0 {f(x)} {f(y+r)} L{f(x)} {f(y+h-r)} A{r} {r} 0 0 0 {f(x+r)} {f(y+h)} L{f(x+w)} {f(y+h)} Z'
+    return      f'M{f(x)} {f(y)} L{f(x+w-r)} {f(y)} A{r} {r} 0 0 1 {f(x+w)} {f(y+r)} L{f(x+w)} {f(y+h-r)} A{r} {r} 0 0 1 {f(x+w-r)} {f(y+h)} L{f(x)} {f(y+h)} Z'
+
+def build(style_block, button, button_v=None):
+    button_v = button_v or button
     block_h = 2 * T + 1
     row = block_h + ROW_GAP
     keys = [(None, s) for s in STATES] + [('south', s) for s in STATES]   # plain names first, then south-<state>
-    width, height = button + 12, len(keys) * row
+    vkeys = [(e, s) for e in ('west', 'east') for s in STATES]            # vertical docks: left/center/right pieces
+    vrow = button_v + ROW_GAP
+    width, height = max(button + 12, block_h + 12), len(keys) * row + len(vkeys) * vrow
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><defs>{style_block}</defs>']
     # presence of this element makes Plasma stretch (not tile) the top/bottom pieces to the button width
     out.append(f'<rect id="hint-stretch-borders" x="{button + 3}" y="0" width="1" height="1" fill="#000" fill-opacity="0"/>')
@@ -84,12 +95,35 @@ def build(style_block, button):
         out.append(f'<rect id="{pre}-hint-top-margin" x="{hx}" y="{oy}" width="1" height="{MARGIN}" fill="#000" fill-opacity="0"/>')
         out.append(f'<rect id="{pre}-hint-right-margin" x="{hx}" y="{oy}" width="{MARGIN}" height="1" fill="#000" fill-opacity="0"/>')
         out.append(f'<rect id="{pre}-hint-bottom-margin" x="{hx}" y="{oy}" width="1" height="{MARGIN}" fill="#000" fill-opacity="0"/>')
+    # vertical docks: the same blocks turned 90 degrees (left / center / right), stacked below the horizontal ones
+    for k, (edge, state) in enumerate(vkeys):
+        cls, op = STATES[state]
+        oy = len(keys) * row + k * vrow
+        pre = f'{edge}-{state}'
+        for name, x, w in (('left', 0, T), ('center', T, 1), ('right', T + 1, T)):
+            out.append(f'<g id="{pre}-{name}"><rect x="{x}" y="{oy}" width="{w}" height="{button_v}" fill="#000" fill-opacity="0"/>')
+            if op:
+                if name == 'center':
+                    out.append(f'<rect x="{x}" y="{oy}" width="{w}" height="{button_v}" fill="currentColor" class="{cls}" fill-opacity="{f(op)}"/>')
+                else:
+                    out.append(f'<path d="{round_strip_v(name == "left", x, oy, w, button_v)}" fill="currentColor" class="{cls}" fill-opacity="{f(op)}"/>')
+            # the dot sits on the screen-edge side of the button, DOT_GAP from it, centred along the button
+            if (edge, name) in (('west', 'left'), ('east', 'right')):
+                cx = x + DOT_GAP + DOT_D / 2 if edge == 'west' else x + w - DOT_GAP - DOT_D / 2
+                out.append(f'<circle cx="{f(cx)}" cy="{f(oy + button_v / 2)}" r="{f(DOT_D / 2)}" fill="currentColor" class="ColorScheme-Text" fill-opacity="{f(DOT_OPACITY)}"/>')
+            out.append('</g>')
+        hx = button + 3
+        out.append(f'<rect id="{pre}-hint-left-margin" x="{hx}" y="{oy}" width="{MARGIN}" height="1" fill="#000" fill-opacity="0"/>')
+        out.append(f'<rect id="{pre}-hint-top-margin" x="{hx}" y="{oy}" width="1" height="{MARGIN}" fill="#000" fill-opacity="0"/>')
+        out.append(f'<rect id="{pre}-hint-right-margin" x="{hx}" y="{oy}" width="{MARGIN}" height="1" fill="#000" fill-opacity="0"/>')
+        out.append(f'<rect id="{pre}-hint-bottom-margin" x="{hx}" y="{oy}" width="1" height="{MARGIN}" fill="#000" fill-opacity="0"/>')
     out.append('</svg>\n')
     return '\n'.join(out)
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--button', type=int, default=DEFAULT_BUTTON, help='width in px of one dock icon button (default %(default)s)')
+    ap.add_argument('--button-v', type=int, default=None, help='height in px of one icon button in a vertical dock (default: same as --button)')
     ap.add_argument('--root', type=pathlib.Path, default=DEFAULT_ROOT, help='folder that holds the halcyon-glass-* themes')
     args = ap.parse_args()
     if args.button < 2 * R + 3:
@@ -97,5 +131,5 @@ if __name__ == '__main__':
     for theme in ('halcyon-glass-dark', 'halcyon-glass-light'):
         base = args.root / theme / 'widgets'
         style = re.search(r'<style id="current-color-scheme".*?</style>', (base / 'panel-background.svg').read_text(), re.S).group(0)
-        (base / 'tasks.svg').write_text(build(style, args.button))
+        (base / 'tasks.svg').write_text(build(style, args.button, args.button_v))
         print('wrote', theme, f'(button {args.button}px)')
